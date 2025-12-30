@@ -1,0 +1,73 @@
+# Technical Debt Control System - CI/CD Configuration
+# GitLab CI Template
+
+stages:
+  - scan
+  - test
+  - enforce
+
+variables:
+  NODE_VERSION: "18"
+
+.node_setup:
+  image: node:${NODE_VERSION}
+  before_script:
+    - npm ci
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - node_modules/
+
+tdcs:scan:
+  extends: .node_setup
+  stage: scan
+  script:
+    - echo "🔍 Scanning codebase for technical debt..."
+    - npm run tdcs:scan
+  artifacts:
+    paths:
+      - debt-registry.json
+    expire_in: 1 week
+
+test:coverage:
+  extends: .node_setup
+  stage: test
+  script:
+    - echo "📊 Measuring code coverage..."
+    - npm run test:coverage
+  artifacts:
+    paths:
+      - coverage/
+    expire_in: 1 week
+  coverage: '/Lines\s*:\s*(\d+\.\d+)%/'
+
+tdcs:gate:
+  extends: .node_setup
+  stage: enforce
+  dependencies:
+    - tdcs:scan
+    - test:coverage
+  script:
+    - echo "🔒 Enforcing The Ratchet..."
+    - npm run tdcs:gate
+  after_script:
+    - npm run tdcs:report -- --format markdown --output reports/debt-report.md
+  artifacts:
+    when: always
+    paths:
+      - reports/debt-report.md
+    expire_in: 1 month
+  allow_failure: false
+
+# Optional: Generate trend reports on main branch
+tdcs:report:
+  extends: .node_setup
+  stage: enforce
+  only:
+    - main
+  script:
+    - npm run tdcs:report -- --format json --output reports/debt-${CI_COMMIT_SHORT_SHA}.json
+  artifacts:
+    paths:
+      - reports/
+    expire_in: 1 year

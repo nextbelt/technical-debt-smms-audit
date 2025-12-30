@@ -1,0 +1,11 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+# Run linting
+npm run lint
+
+# Run The Ratchet (scan only changed files)
+npm run tdcs:scan
+
+# Ensure tests pass
+npm test

@@ -1,0 +1,71 @@
+name: Technical Debt Control System
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+jobs:
+  tdcs-gate:
+    name: TDCS Gatekeeper
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for churn analysis
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TDCS Scan
+        run: npm run tdcs:scan
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
+
+      - name: Enforce The Ratchet
+        id: ratchet
+        run: npm run tdcs:gate
+        continue-on-error: true
+
+      - name: Generate Debt Report
+        if: always()
+        run: |
+          npm run tdcs:report -- --format markdown --output reports/debt-report.md
+
+      - name: Upload Debt Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: debt-report
+          path: reports/debt-report.md
+
+      - name: Comment PR with Results
+        if: github.event_name == 'pull_request' && always()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const report = fs.readFileSync('reports/debt-report.md', 'utf8');
+            
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## 🎯 Technical Debt Control System\n\n${report}`
+            });
+
+      - name: Fail if Ratchet Failed
+        if: steps.ratchet.outcome == 'failure'
+        run: |
+          echo "❌ The Ratchet check failed. See report above."
+          exit 1

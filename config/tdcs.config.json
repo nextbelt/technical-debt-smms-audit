@@ -1,0 +1,46 @@
+{
+  "version": "1.0.0",
+  "thresholds": {
+    "maxFileLines": 2000,
+    "maxFunctionLines": 50,
+    "maxCognitiveComplexity": 15,
+    "minCoverage": {
+      "lines": 80,
+      "statements": 80,
+      "functions": 80,
+      "branches": 70
+    }
+  },
+  "rules": {
+    "enforceRatchet": true,
+    "requireWaivers": true,
+    "autoEscalateHotspots": true
+  },
+  "scanner": {
+    "excludePatterns": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/*.spec.ts",
+      "**/*.test.ts",
+      "**/__tests__/**",
+      "**/*.d.ts"
+    ],
+    "includePatterns": [
+      "src/**/*.ts",
+      "src/**/*.tsx",
+      "src/**/*.js",
+      "src/**/*.jsx",
+      "src/**/*.py"
+    ],
+    "languages": ["typescript", "javascript", "python"]
+  },
+  "registry": {
+    "path": "./debt-registry.json",
+    "backupEnabled": true
+  },
+  "ai": {
+    "enabled": false,
+    "apiKey": null
+  }
+}
