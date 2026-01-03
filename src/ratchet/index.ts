@@ -4,7 +4,7 @@
  */
 
 import { readFileSync, existsSync } from 'fs';
-import { BaselineMetrics, RatchetResult, RatchetViolation, DebtSeverity } from '@types/index';
+import { BaselineMetrics, RatchetResult, RatchetViolation, DebtSeverity } from '../types';
 import { DebtRegistry } from '../registry';
 import { Logger } from '../utils/logger';
 import { getCoverageMetrics } from '../utils/coverage-helper';
@@ -127,21 +127,28 @@ export class Ratchet {
 
   /**
    * Check for expired waivers
+   * CRITICAL: Expired waivers are treated as hard build failures for audit compliance (SOC 2)
    */
   private checkExpiredWaivers(violations: RatchetViolation[]): void {
     const expired = this.registry.getExpiredWaivers();
 
     if (expired.length > 0) {
+      // Expired waivers are CRITICAL - they represent audit compliance failures
+      // A waiver expiring without resolution indicates a governance breakdown
       violations.push({
         type: 'EXPIRED_WAIVER',
-        description: `${expired.length} debt items have expired waivers`,
-        severity: DebtSeverity.HIGH,
+        description: `🚨 AUDIT FAILURE: ${expired.length} debt items have expired waivers requiring immediate action`,
+        severity: DebtSeverity.CRITICAL,  // Upgraded from HIGH for hard build failure
         details: {
+          auditRisk: 'HIGH - Expired waivers violate SOC 2 compliance requirements',
           expiredItems: expired.map((item) => ({
             fingerprint: item.fingerprint,
             file: item.file,
-            ttl: item.waiver?.ttl,
+            expiredOn: item.waiver?.ttl,
+            approver: item.waiver?.approver,
+            originalRationale: item.waiver?.rationale,
           })),
+          requiredAction: 'Either resolve the debt or obtain a new waiver with updated TTL',
         },
       });
     }

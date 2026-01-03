@@ -9,7 +9,7 @@ import chalk from 'chalk';
 import { CodeScanner } from '../scanner';
 import { DebtClassifier } from '../classifier';
 import { DebtRegistry } from '../registry';
-import { TDCSConfig } from '@types/index';
+import { TDCSConfig } from '../types';
 import { readFileSync } from 'fs';
 import { Logger } from '../utils/logger';
 
@@ -19,9 +19,10 @@ program
   .name('tdcs-scan')
   .description('Scan codebase for technical debt')
   .option('-v, --verbose', 'Verbose output')
+  .option('--fresh', 'Fresh scan: ignore existing registry and disable drift detection')
   .parse();
 
-const options = program.opts();
+const opts = program.opts();
 
 async function main(): Promise<void> {
   console.log(chalk.bold.cyan('🔍 Technical Debt Control System - Scanner\n'));
@@ -29,13 +30,18 @@ async function main(): Promise<void> {
   // Load configuration
   const config: TDCSConfig = JSON.parse(readFileSync('./tdcs.config.json', 'utf-8'));
 
+  const freshScan = opts.fresh || false;
+  if (freshScan) {
+    console.log(chalk.yellow('⚠️  Fresh scan mode: Creating new baseline, ignoring history\n'));
+  }
+
   const spinner = ora('Initializing scanner...').start();
 
   try {
     // Initialize components
     const scanner = new CodeScanner();
     const classifier = new DebtClassifier();
-    const registry = new DebtRegistry(config.registry.path, config.registry.backupEnabled);
+    const registry = new DebtRegistry(config.registry.path, config.registry.backupEnabled, freshScan);
 
     // Scan files
     spinner.text = 'Scanning codebase...';
@@ -101,7 +107,18 @@ async function main(): Promise<void> {
 
   } catch (error) {
     spinner.fail(chalk.red('Scan failed'));
-    logger.error(`Scan error: ${error}`);
+    if (error instanceof Error) {
+      logger.error(`Scan error: ${error.message}`);
+      logger.error(`Stack: ${error.stack}`);
+      console.error(chalk.red('\n❌ Error Details:'));
+      console.error(error.message);
+      if (error.stack) {
+        console.error('\nStack trace:');
+        console.error(error.stack);
+      }
+    } else {
+      logger.error(`Scan error: ${error}`);
+    }
     process.exit(1);
   }
 }

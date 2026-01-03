@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 /**
  * CLI: Generate detailed debt report
+ * 
+ * Supported formats:
+ * - markdown: Standard Markdown report
+ * - csv: Spreadsheet-compatible format
+ * - json: Machine-readable format
+ * - html: Interactive dashboard with Chart.js visualizations
  */
 
 import { program } from 'commander';
 import { DebtRegistry } from '../registry';
+import { HTMLReportGenerator } from './html-report-generator';
 import { writeFileSync, mkdirSync, existsSync } from 'fs';
-import { table } from 'table';
 import chalk from 'chalk';
 import { Logger } from '../utils/logger';
 
@@ -15,7 +21,7 @@ const logger = new Logger('CLI-Report');
 program
   .name('tdcs-report')
   .description('Generate technical debt report')
-  .option('-f, --format <type>', 'Output format (markdown|csv|json)', 'markdown')
+  .option('-f, --format <type>', 'Output format (markdown|csv|json|html)', 'markdown')
   .option('-o, --output <file>', 'Output file')
   .parse();
 
@@ -35,6 +41,11 @@ async function main(): Promise<void> {
       break;
     case 'json':
       report = JSON.stringify({ stats, items: registry.getAll() }, null, 2);
+      break;
+    case 'html':
+      console.log(chalk.cyan('🎨 Generating interactive HTML dashboard...\n'));
+      const htmlGenerator = new HTMLReportGenerator(registry);
+      report = htmlGenerator.generate();
       break;
     case 'markdown':
     default:

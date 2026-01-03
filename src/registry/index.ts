@@ -3,10 +3,10 @@
  * JSON/SQL ledger for tracking debt lifecycle: IDENTIFIED → ACCEPTED → REMEDIATING → RESOLVED
  */
 
-import { readFileSync, writeFileSync, existsSync } from 'fs';
-import { join } from 'path';
-import { DebtItem, DebtStatus, DebtType, DebtSeverity, Waiver } from '@types/index';
+import { readFileSync, writeFileSync, existsSync, renameSync, unlinkSync } from 'fs';
+import { DebtItem, DebtStatus, DebtType, DebtSeverity, Waiver } from '../types';
 import { Logger } from '../utils/logger';
+import * as path from 'path';
 
 const logger = new Logger('DebtRegistry');
 
@@ -15,19 +15,38 @@ export interface RegistryStats {
   byStatus: Record<DebtStatus, number>;
   byType: Record<DebtType, number>;
   bySeverity: Record<DebtSeverity, number>;
-  topHotspots: Array<{ file: string; debtCount: number; totalChurn: number }>;
+  topHotspots: Array<{ file: string; debtCount: number; totalChurn: number; heatScore: number }>;
+}
+
+/**
+ * Similarity match result for fingerprint drift detection
+ */
+interface SimilarityMatch {
+  existingFingerprint: string;
+  existingItem: DebtItem;
+  similarity: number;
+  reason: string;
 }
 
 export class DebtRegistry {
   private registryPath: string;
   private items: Map<string, DebtItem>;
   private backupEnabled: boolean;
+  private lockFile: string;
+  private freshScan: boolean;
 
-  constructor(registryPath: string = './debt-registry.json', backupEnabled: boolean = true) {
+  constructor(registryPath: string = './debt-registry.json', backupEnabled: boolean = true, freshScan: boolean = false) {
     this.registryPath = registryPath;
     this.backupEnabled = backupEnabled;
+    this.freshScan = freshScan;
+    this.lockFile = `${registryPath}.lock`;
     this.items = new Map();
-    this.load();
+    
+    if (freshScan) {
+      logger.info('Fresh scan mode: skipping registry load and drift detection');
+    } else {
+      this.load();
+    }
   }
 
   /**
@@ -50,29 +69,94 @@ export class DebtRegistry {
   }
 
   /**
-   * Save registry to disk
+   * Acquire simple file lock (prevents concurrent writes)
+   */
+  private acquireLock(): boolean {
+    try {
+      if (existsSync(this.lockFile)) {
+        const lockData = readFileSync(this.lockFile, 'utf-8');
+        const lockTime = parseInt(lockData, 10);
+        // Stale lock detection (> 60 seconds old)
+        if (Date.now() - lockTime > 60000) {
+          unlinkSync(this.lockFile);
+          logger.warn('Removed stale lock file');
+        } else {
+          return false;
+        }
+      }
+      writeFileSync(this.lockFile, Date.now().toString());
+      return true;
+    } catch (error) {
+      logger.error(`Failed to acquire lock: ${error}`);
+      return false;
+    }
+  }
+
+  /**
+   * Release file lock
+   */
+  private releaseLock(): void {
+    try {
+      if (existsSync(this.lockFile)) {
+        unlinkSync(this.lockFile);
+      }
+    } catch (error) {
+      logger.error(`Failed to release lock: ${error}`);
+    }
+  }
+
+  /**
+   * Save registry to disk with atomic write (transactional integrity)
    */
   save(): void {
-    try {
-      // Backup existing registry
-      if (this.backupEnabled && existsSync(this.registryPath)) {
-        const backup = `${this.registryPath}.${Date.now()}.backup`;
-        const current = readFileSync(this.registryPath, 'utf-8');
-        writeFileSync(backup, current);
+    const maxRetries = 3;
+    let retries = 0;
+
+    while (retries < maxRetries) {
+      if (!this.acquireLock()) {
+        retries++;
+        logger.warn(`Registry locked, retry ${retries}/${maxRetries}`);
+        // Simple backoff
+        const waitMs = 100 * Math.pow(2, retries);
+        const start = Date.now();
+        while (Date.now() - start < waitMs) {
+          // Spin wait (sync context)
+        }
+        continue;
       }
 
-      const data = {
-        version: '1.0.0',
-        lastUpdated: new Date().toISOString(),
-        items: Array.from(this.items.values()),
-      };
+      try {
+        // Backup existing registry
+        if (this.backupEnabled && existsSync(this.registryPath)) {
+          const backup = `${this.registryPath}.${Date.now()}.backup`;
+          const current = readFileSync(this.registryPath, 'utf-8');
+          writeFileSync(backup, current);
+        }
 
-      writeFileSync(this.registryPath, JSON.stringify(data, null, 2));
-      logger.info(`Saved ${this.items.size} debt items to registry`);
-    } catch (error) {
-      logger.error(`Failed to save registry: ${error}`);
-      throw error;
+        const data = {
+          version: '1.0.0',
+          lastUpdated: new Date().toISOString(),
+          items: Array.from(this.items.values()),
+        };
+
+        // ATOMIC WRITE: Write to temp file, then rename
+        const tempPath = `${this.registryPath}.tmp.${process.pid}`;
+        writeFileSync(tempPath, JSON.stringify(data, null, 2));
+        
+        // Atomic rename (on same filesystem)
+        renameSync(tempPath, this.registryPath);
+        
+        logger.info(`Saved ${this.items.size} debt items to registry (atomic)`);
+        this.releaseLock();
+        return;
+      } catch (error) {
+        logger.error(`Failed to save registry: ${error}`);
+        this.releaseLock();
+        throw error;
+      }
     }
+
+    throw new Error('Failed to acquire registry lock after max retries');
   }
 
   /**
@@ -90,10 +174,105 @@ export class DebtRegistry {
       if (existing.waiver && !item.waiver) {
         item.waiver = existing.waiver;
       }
+    } else if (!this.freshScan) {
+      // FINGERPRINT DRIFT DETECTION (skipped in fresh scan mode)
+      // Check if this might be a moved/renamed version of existing debt
+      const similarMatch = this.findSimilarDebt(item);
+      if (similarMatch && similarMatch.similarity >= 0.75) {
+        logger.info(
+          `Fingerprint drift detected: ${similarMatch.reason}. ` +
+          `Linking ${item.fingerprint.slice(0, 12)} to ${similarMatch.existingFingerprint.slice(0, 12)}`
+        );
+        
+        // Preserve history from similar item
+        const oldItem = similarMatch.existingItem;
+        if (oldItem.waiver) {
+          item.waiver = oldItem.waiver;
+          item.status = oldItem.status;
+          logger.info(`Preserved waiver from drifted fingerprint`);
+        }
+        
+        // Mark old item as resolved (it's been "moved")
+        oldItem.status = DebtStatus.RESOLVED;
+        this.items.set(oldItem.fingerprint, oldItem);
+      }
     }
 
     this.items.set(item.fingerprint, item);
     logger.debug(`Upserted debt item: ${item.fingerprint}`);
+  }
+
+  /**
+   * Find similar debt items (fingerprint drift detection)
+   * Uses file basename + debt type + line range proximity
+   */
+  private findSimilarDebt(newItem: DebtItem): SimilarityMatch | null {
+    const newBasename = path.basename(newItem.file);
+    const newLineStart = newItem.startLine || 0;
+    const newLineEnd = newItem.endLine || newLineStart;
+    const newLineCount = newLineEnd - newLineStart;
+
+    let bestMatch: SimilarityMatch | null = null;
+    let highestSimilarity = 0;
+
+    for (const [fingerprint, existing] of this.items.entries()) {
+      // Skip resolved items and same fingerprint
+      if (existing.status === DebtStatus.RESOLVED) continue;
+      if (fingerprint === newItem.fingerprint) continue;
+
+      // Must be same debt type
+      if (existing.type !== newItem.type) continue;
+
+      let similarity = 0;
+      const reasons: string[] = [];
+
+      // Same filename (even if path changed) = strong signal
+      const existingBasename = path.basename(existing.file);
+      if (existingBasename === newBasename) {
+        similarity += 0.4;
+        reasons.push('same filename');
+      }
+
+      // Same or similar line range = medium signal
+      const existingLineStart = existing.startLine || 0;
+      const existingLineEnd = existing.endLine || existingLineStart;
+      const existingLineCount = existingLineEnd - existingLineStart;
+
+      if (Math.abs(existingLineCount - newLineCount) <= 5) {
+        similarity += 0.2;
+        reasons.push('similar size');
+      }
+
+      if (Math.abs(existingLineStart - newLineStart) <= 20) {
+        similarity += 0.2;
+        reasons.push('similar location');
+      }
+
+      // Same description content = strong signal
+      if (existing.description && newItem.description) {
+        const existingWords = new Set(existing.description.toLowerCase().split(/\s+/));
+        const newWords = new Set(newItem.description.toLowerCase().split(/\s+/));
+        const intersection = [...existingWords].filter(w => newWords.has(w));
+        const descSimilarity = intersection.length / Math.max(existingWords.size, newWords.size);
+        
+        if (descSimilarity > 0.5) {
+          similarity += 0.2 * descSimilarity;
+          reasons.push('similar description');
+        }
+      }
+
+      if (similarity > highestSimilarity && similarity >= 0.6) {
+        highestSimilarity = similarity;
+        bestMatch = {
+          existingFingerprint: fingerprint,
+          existingItem: existing,
+          similarity,
+          reason: reasons.join(', '),
+        };
+      }
+    }
+
+    return bestMatch;
   }
 
   /**
@@ -172,6 +351,47 @@ export class DebtRegistry {
   }
 
   /**
+   * Calculate debt score for a single item
+   * Expired waivers automatically double the score (forcing developers to address them)
+   */
+  calculateDebtScore(item: DebtItem): number {
+    // Base score from severity
+    const severityWeights: Record<DebtSeverity, number> = {
+      [DebtSeverity.CRITICAL]: 100,
+      [DebtSeverity.HIGH]: 50,
+      [DebtSeverity.MEDIUM]: 20,
+      [DebtSeverity.LOW]: 5,
+      [DebtSeverity.INFO]: 1,
+    };
+
+    let score = severityWeights[item.severity] || 10;
+
+    // Churn multiplier (0-100 -> 1.0-2.0)
+    const churnMultiplier = 1 + (item.churnScore / 100);
+    score *= churnMultiplier;
+
+    // WAIVER ESCALATION: Expired waivers double the score
+    if (item.waiver) {
+      const ttl = new Date(item.waiver.ttl);
+      if (ttl < new Date()) {
+        score *= 2;
+        logger.debug(`Expired waiver escalation applied to ${item.fingerprint.slice(0, 12)}`);
+      }
+    }
+
+    return Math.round(score);
+  }
+
+  /**
+   * Get total debt score for the entire registry
+   */
+  getTotalDebtScore(): number {
+    return this.getAll()
+      .filter(item => item.status !== DebtStatus.RESOLVED)
+      .reduce((sum, item) => sum + this.calculateDebtScore(item), 0);
+  }
+
+  /**
    * Remove resolved debt items older than specified days
    */
   cleanup(daysOld: number = 90): number {
@@ -218,6 +438,7 @@ export class DebtRegistry {
       [DebtType.MAINTAINABILITY]: 0,
       [DebtType.TESTING]: 0,
       [DebtType.DOCUMENTATION]: 0,
+      [DebtType.OPERATIONAL]: 0,
     };
 
     const bySeverity: Record<DebtSeverity, number> = {
@@ -228,23 +449,35 @@ export class DebtRegistry {
       [DebtSeverity.INFO]: 0,
     };
 
-    const fileDebt = new Map<string, { count: number; churn: number }>();
+    const fileDebt = new Map<string, { count: number; churn: number; score: number }>();
 
     for (const item of all) {
       byStatus[item.status]++;
       byType[item.type]++;
       bySeverity[item.severity]++;
 
-      const current = fileDebt.get(item.file) || { count: 0, churn: 0 };
+      const current = fileDebt.get(item.file) || { count: 0, churn: 0, score: 0 };
       fileDebt.set(item.file, {
         count: current.count + 1,
         churn: current.churn + item.churnScore,
+        score: current.score + this.calculateDebtScore(item),
       });
     }
 
+    // HOTSPOT HEATMAP: Heat = debtCount × avgChurn × totalScore
+    // This identifies where technical debt creates the most "drag" on velocity
     const topHotspots = Array.from(fileDebt.entries())
-      .map(([file, data]) => ({ file, debtCount: data.count, totalChurn: data.churn }))
-      .sort((a, b) => b.totalChurn - a.totalChurn)
+      .map(([file, data]) => {
+        const avgChurn = data.count > 0 ? data.churn / data.count : 0;
+        const heatScore = data.count * avgChurn * (1 + data.score / 100);
+        return { 
+          file, 
+          debtCount: data.count, 
+          totalChurn: data.churn,
+          heatScore: Math.round(heatScore)
+        };
+      })
+      .sort((a, b) => b.heatScore - a.heatScore)
       .slice(0, 10);
 
     return {

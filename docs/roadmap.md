@@ -90,9 +90,17 @@
 - [ ] Build interactive remediation CLI
 - [ ] Add effort estimation model
 
-### Week 9: Audit & Compliance
+### Week 9: Audit, Compliance & HTML Visualization
+- [x] **HTML Visualization Engine:** Interactive dashboard with Chart.js and Tailwind CSS
+  - Executive Summary cards with key metrics
+  - Visual "Ratchet" metrics (coverage and debt trend charts)
+  - Interactive Debt Explorer with filtering
+  - Hotspot Heatmap navigation
+  - Audit-ready formatting for SOC 2 compliance
+- [x] CLI command: `npm run tdcs:report -- --format html --output reports/debt-dashboard.html`
+- [x] CI/CD integration: HTML reports stored as artifacts
 - [ ] Generate SOC 2 evidence reports
-- [ ] Create historical trend analysis
+- [ ] Create historical trend analysis (from snapshot files)
 - [ ] Build compliance dashboard
 - [ ] Implement waiver audit logs
 - [ ] Create executive summary reports

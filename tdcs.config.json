@@ -1,0 +1,57 @@
+{
+  "version": "1.0.0",
+  "targetPath": "C:/Dev/SMMS",
+  "thresholds": {
+    "maxFileLines": 2000,
+    "maxFunctionLines": 50,
+    "maxCognitiveComplexity": 15,
+    "minCoverage": {
+      "lines": 80,
+      "statements": 80,
+      "functions": 80,
+      "branches": 70
+    }
+  },
+  "rules": {
+    "enforceRatchet": true,
+    "requireWaivers": true,
+    "autoEscalateHotspots": true
+  },
+  "scanner": {
+    "excludePatterns": [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/.venv/**",
+      "**/.venv_new/**",
+      "**/htmlcov/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/.mypy_cache/**",
+      "**/uploads/**",
+      "**/*.spec.ts",
+      "**/*.test.ts",
+      "**/*.test.tsx",
+      "**/__tests__/**",
+      "**/*.d.ts"
+    ],
+    "includePatterns": [
+      "C:/Dev/SMMS/backend/app/**/*.py",
+      "C:/Dev/SMMS/frontend/src/**/*.ts",
+      "C:/Dev/SMMS/frontend/src/**/*.tsx",
+      "C:/Dev/SMMS/admin/src/**/*.ts",
+      "C:/Dev/SMMS/admin/src/**/*.tsx",
+      "C:/Dev/SMMS/mobile/src/**/*.ts",
+      "C:/Dev/SMMS/mobile/src/**/*.tsx"
+    ],
+    "languages": ["typescript", "javascript", "python"]
+  },
+  "registry": {
+    "path": "./debt-registry.json",
+    "backupEnabled": true
+  },
+  "ai": {
+    "enabled": false,
+    "apiKey": null
+  }
+}

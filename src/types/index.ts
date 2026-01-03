@@ -9,6 +9,7 @@ export enum DebtType {
   MAINTAINABILITY = 'MAINTAINABILITY',
   TESTING = 'TESTING',
   DOCUMENTATION = 'DOCUMENTATION',
+  OPERATIONAL = 'OPERATIONAL',
 }
 
 export enum DebtSeverity {
@@ -76,7 +77,7 @@ export interface CodeSmell {
   startLine: number;
   endLine?: number;
   description: string;
-  metrics?: Record<string, number>;
+  metrics?: Record<string, number | string>;
 }
 
 export interface CoverageMetrics {
@@ -133,6 +134,8 @@ export interface FileHotspot {
 }
 
 export interface TDCSConfig {
+  version?: string;
+  targetPath?: string;
   thresholds: {
     maxFileLines: number;
     maxFunctionLines: number;

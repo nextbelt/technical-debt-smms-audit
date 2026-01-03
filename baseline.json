@@ -1,0 +1,9 @@
+{
+  "coverage": { "lines": 0, "statements": 0, "functions": 0, "branches": 0 },
+  "debtCount": 0,
+  "debtByType": {},
+  "debtBySeverity": {},
+  "totalLines": 0,
+  "measuredAt": "2025-12-30T16:58:46.1637166-07:00",
+  "commit": "initial"
+}

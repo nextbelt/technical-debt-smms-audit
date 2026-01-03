@@ -1,0 +1,380 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# TDCS POLICY CONFIGURATION
+# Technical Debt Control System - Governance Policy Schema
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# DETECTION THRESHOLDS
+# ─────────────────────────────────────────────────────────────────────────────────
+thresholds:
+  # The 500-Line Rule
+  file_length:
+    critical: 2000    # Files > 2000 lines = CRITICAL architectural debt
+    high: 500         # Files > 500 lines = HIGH debt (consider modularization)
+    warning: 300      # Files > 300 lines = WARNING (monitor growth)
+  
+  # Function/Method Size
+  function_length:
+    critical: 200     # Functions > 200 lines = CRITICAL (God function)
+    high: 100         # Functions > 100 lines = HIGH
+    warning: 50       # Functions > 50 lines = WARNING
+  
+  # Cognitive Complexity (per function)
+  cognitive_complexity: 15
+  
+  # Cyclomatic Complexity (per function)
+  cyclomatic_complexity: 10
+  
+  # Churn-based escalation
+  churn_escalation:
+    critical_threshold: 75    # Churn score > 75 = escalate severity
+    high_threshold: 50        # Churn score > 50 = flag as hotspot
+    window_days: 90           # Git history window for churn calculation
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# WAIVER RULES (SOC 2 Compliant)
+# ─────────────────────────────────────────────────────────────────────────────────
+waiver_rules:
+  # Approvers by severity (GitHub usernames or team slugs)
+  critical_approvers:
+    - "@architects"
+    - "@vp-engineering"
+    - "@security-team"
+  
+  high_approvers:
+    - "@senior-engineers"
+    - "@tech-leads"
+    - "@architects"
+  
+  medium_approvers:
+    - "@senior-engineers"
+    - "@tech-leads"
+  
+  low_approvers:
+    - "@engineers"
+    - "@senior-engineers"
+  
+  # Maximum TTL (Time-To-Live) in days by severity
+  max_ttl_days:
+    critical: 30      # CRITICAL debt must be addressed within 30 days
+    high: 90          # HIGH debt must be addressed within 90 days
+    medium: 180       # MEDIUM debt must be addressed within 180 days
+    low: 365          # LOW debt must be addressed within 1 year
+  
+  # Minimum rationale length (characters)
+  min_rationale_length: 50
+  
+  # What happens when a waiver expires
+  # Options: "auto_escalate" | "require_reapproval" | "block_ci"
+  renewal_policy: "auto_escalate"
+  
+  # Expired waivers become CRITICAL violations
+  expired_waiver_severity: "CRITICAL"
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# AUDIT & COMPLIANCE
+# ─────────────────────────────────────────────────────────────────────────────────
+audit:
+  # Require ticket links for waivers
+  require_ticket_link: true
+  
+  # Acceptable ticket patterns (regex)
+  acceptable_ticket_patterns:
+    - "JIRA-\\d+"           # JIRA tickets
+    - "TECH-\\d+"           # Technical debt tickets
+    - "SEC-\\d+"            # Security tickets
+    - "https://github\\.com/.+/issues/\\d+"  # GitHub issues
+    - "https://linear\\.app/.+"              # Linear issues
+  
+  # Backup retention (days)
+  backup_retention_days: 90
+  
+  # Audit log level
+  log_level: "INFO"   # DEBUG | INFO | WARN | ERROR
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# EMERGENCY OVERRIDE (Use with extreme caution!)
+# ─────────────────────────────────────────────────────────────────────────────────
+emergency:
+  # Who can force-merge despite Ratchet violations
+  force_merge_approvers:
+    - "@vp-engineering"
+    - "@cto"
+  
+  # Maximum outstanding force-merges before blocking ALL merges
+  max_outstanding_force_merges: 3
+  
+  # Force-merge TTL (must be resolved within this many days)
+  force_merge_ttl_days: 7
+  
+  # Require incident ticket for force-merge
+  require_incident_ticket: true
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# RATCHET CONFIGURATION
+# ─────────────────────────────────────────────────────────────────────────────────
+ratchet:
+  # Enable/disable specific ratchet checks
+  checks:
+    coverage_drop: true           # Fail if coverage decreases
+    new_debt_without_waiver: true # Fail if new debt without waiver
+    expired_waivers: true         # Fail if any waivers have expired
+    security_violations: true     # Fail on hardcoded secrets, etc.
+  
+  # Coverage thresholds (percentage)
+  coverage:
+    minimum_total: 80             # Minimum acceptable total coverage
+    minimum_new_code: 90          # New code must have 90% coverage
+  
+  # Baseline auto-update
+  baseline:
+    auto_commit: true             # Auto-commit baseline.json on improvement
+    commit_message: "chore(tdcs): update baseline [skip ci]"
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# SCANNER CONFIGURATION
+# ─────────────────────────────────────────────────────────────────────────────────
+scanner:
+  # File patterns to include
+  include_patterns:
+    - "**/*.ts"
+    - "**/*.tsx"
+    - "**/*.js"
+    - "**/*.jsx"
+    - "**/*.py"
+    - "**/*.java"
+    - "**/*.cs"
+    - "**/*.go"
+  
+  # Patterns to exclude
+  exclude_patterns:
+    - "**/node_modules/**"
+    - "**/dist/**"
+    - "**/build/**"
+    - "**/.git/**"
+    - "**/coverage/**"
+    - "**/*.test.ts"
+    - "**/*.spec.ts"
+    - "**/*.test.js"
+    - "**/*.spec.js"
+    - "**/test/**"
+    - "**/tests/**"
+    - "**/__tests__/**"
+    - "**/migrations/**"
+    - "**/*.d.ts"
+    - "**/*.generated.*"
+  
+  # Maximum file size to analyze (bytes)
+  max_file_size: 1048576  # 1MB
+  
+  # Batch processing (for large codebases)
+  batch_size: 50
+  
+  # Timeout per file (milliseconds)
+  file_timeout_ms: 30000
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# AI ADVISOR CONFIGURATION
+# ─────────────────────────────────────────────────────────────────────────────────
+ai_advisor:
+  # Model to use
+  model: "claude-sonnet-4-20250514"
+  
+  # Maximum tokens for context
+  max_context_tokens: 8000
+  
+  # Include surrounding context (lines before/after)
+  context_lines_before: 50
+  context_lines_after: 50
+  
+  # Auto-generate Mermaid diagrams for architectural debt
+  generate_diagrams: true
+  
+  # Include similar resolved debt as examples
+  include_resolved_examples: true
+  max_examples: 3
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# FALSE POSITIVE EXCLUSIONS
+# ─────────────────────────────────────────────────────────────────────────────────
+false_positives:
+  # ─────────────────────────────────────────────────────────────────────────────
+  # SCHEMA NAMING CONVENTIONS
+  # Acronym allowlist for INCONSISTENT_SCHEMA detection
+  # These acronyms are valid in class names per PEP-8 and industry conventions
+  # ─────────────────────────────────────────────────────────────────────────────
+  schema_acronym_allowlist:
+    - acronym: "PM"
+      expansion: "Preventive Maintenance"
+      reason: "Standard CMMS/EAM terminology"
+    - acronym: "ISO"
+      expansion: "International Organization for Standardization"
+      reason: "Industry standard abbreviation (ISO 14224)"
+    - acronym: "FMEA"
+      expansion: "Failure Mode Effects Analysis"
+      reason: "Reliability engineering standard"
+    - acronym: "AI"
+      expansion: "Artificial Intelligence"
+      reason: "Universal technology abbreviation"
+    - acronym: "MFA"
+      expansion: "Multi-Factor Authentication"
+      reason: "Security standard abbreviation"
+    - acronym: "OEM"
+      expansion: "Original Equipment Manufacturer"
+      reason: "Manufacturing industry standard"
+    - acronym: "IoT"
+      expansion: "Internet of Things"
+      reason: "Technology standard abbreviation"
+    - acronym: "BACnet"
+      expansion: "Building Automation and Control Networks"
+      reason: "ASHRAE protocol standard (ANSI/ASHRAE 135)"
+    - acronym: "CBM"
+      expansion: "Condition-Based Maintenance"
+      reason: "Maintenance strategy abbreviation"
+    - acronym: "ID"
+      expansion: "Identifier"
+      reason: "Universal programming abbreviation"
+    - acronym: "API"
+      expansion: "Application Programming Interface"
+      reason: "Universal technology abbreviation"
+    - acronym: "SQL"
+      expansion: "Structured Query Language"
+      reason: "Database standard"
+    - acronym: "HTTP"
+      expansion: "Hypertext Transfer Protocol"
+      reason: "Web standard"
+    - acronym: "URL"
+      expansion: "Uniform Resource Locator"
+      reason: "Web standard"
+    - acronym: "UUID"
+      expansion: "Universally Unique Identifier"
+      reason: "Database/programming standard"
+    - acronym: "JSON"
+      expansion: "JavaScript Object Notation"
+      reason: "Data interchange format"
+    - acronym: "CSV"
+      expansion: "Comma-Separated Values"
+      reason: "Data format standard"
+    - acronym: "QR"
+      expansion: "Quick Response"
+      reason: "Barcode standard"
+    - acronym: "MTBF"
+      expansion: "Mean Time Between Failures"
+      reason: "Reliability engineering metric"
+    - acronym: "MTTR"
+      expansion: "Mean Time To Repair"
+      reason: "Reliability engineering metric"
+    - acronym: "SLA"
+      expansion: "Service Level Agreement"
+      reason: "Business standard"
+    - acronym: "KPI"
+      expansion: "Key Performance Indicator"
+      reason: "Business metric standard"
+
+  # N+1 query detection exclusions
+  n_plus_one_exclude:
+    # Logging methods (not database queries)
+    - pattern: "log\\.(debug|info|warn|error)"
+      reason: "Logging statements, not database queries"
+    - pattern: "logger\\.(debug|info|warn|error)"
+      reason: "Logging statements, not database queries"
+    - pattern: "console\\.(log|debug|info|warn|error)"
+      reason: "Console logging, not database queries"
+    
+    # Native array methods (not database operations)
+    - pattern: "Array\\.(find|filter|map|forEach)"
+      reason: "Native array methods"
+    - pattern: "\\.(find|filter|map|forEach)\\("
+      context: "native_array"
+      reason: "Native array methods on in-memory arrays"
+    
+    # Test mocks
+    - pattern: "mock\\.(query|find|get)"
+      reason: "Test mock, not real database query"
+    - pattern: "jest\\.fn\\(\\)"
+      reason: "Jest mock function"
+    - pattern: "sinon\\.stub"
+      reason: "Sinon stub"
+    
+    # ORM relationship definitions (not runtime queries)
+    - pattern: "@OneToMany|@ManyToOne|@OneToOne|@ManyToMany"
+      reason: "TypeORM decorator definition"
+    - pattern: "relationship\\("
+      reason: "SQLAlchemy relationship definition"
+    - pattern: "has_many|belongs_to|has_one"
+      reason: "ActiveRecord association definition"
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# REPORTING CONFIGURATION
+# ─────────────────────────────────────────────────────────────────────────────────
+reports:
+  # Default output format
+  default_format: "markdown"
+  
+  # Output directory
+  output_dir: "./reports"
+  
+  # Include in reports
+  include:
+    summary: true
+    severity_breakdown: true
+    file_hotspots: true
+    trend_analysis: true
+    waiver_status: true
+    remediation_suggestions: true
+  
+  # HTML report options
+  html:
+    theme: "light"            # light | dark
+    include_charts: true
+    include_code_snippets: true
+    max_snippet_lines: 20
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# NOTIFICATIONS (Optional)
+# ─────────────────────────────────────────────────────────────────────────────────
+notifications:
+  # Slack webhook for alerts
+  slack:
+    enabled: false
+    webhook_url: "${SLACK_WEBHOOK_URL}"
+    channels:
+      critical: "#engineering-alerts"
+      high: "#tech-debt"
+  
+  # Email notifications
+  email:
+    enabled: false
+    smtp_server: "${SMTP_SERVER}"
+    recipients:
+      critical: ["architects@company.com"]
+      high: ["tech-leads@company.com"]
+
+# ─────────────────────────────────────────────────────────────────────────────────
+# MULTI-PROJECT CONFIGURATION (MCP Workers)
+# ─────────────────────────────────────────────────────────────────────────────────
+multi_project:
+  # Enable multi-project mode
+  enabled: false
+  
+  # Project-specific overrides
+  projects:
+    backend:
+      path: "./backend"
+      language: "python"
+      include_patterns:
+        - "**/*.py"
+      exclude_patterns:
+        - "**/migrations/**"
+        - "**/__pycache__/**"
+    
+    frontend:
+      path: "./frontend"
+      language: "typescript"
+      include_patterns:
+        - "**/*.ts"
+        - "**/*.tsx"
+      thresholds:
+        file_length:
+          critical: 1000  # React components can be larger
+          high: 300

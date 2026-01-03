@@ -40,14 +40,27 @@ jobs:
       - name: Generate Debt Report
         if: always()
         run: |
+          mkdir -p reports
           npm run tdcs:report -- --format markdown --output reports/debt-report.md
+          npm run tdcs:report -- --format html --output reports/debt-dashboard.html
+          npm run tdcs:report -- --format json --output reports/debt-data.json
 
-      - name: Upload Debt Report
+      - name: Upload Debt Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: debt-report
-          path: reports/debt-report.md
+          name: debt-reports
+          path: |
+            reports/debt-report.md
+            reports/debt-dashboard.html
+            reports/debt-data.json
+
+      - name: Upload HTML Dashboard
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tdcs-dashboard
+          path: reports/debt-dashboard.html
 
       - name: Comment PR with Results
         if: github.event_name == 'pull_request' && always()
@@ -63,6 +76,24 @@ jobs:
               repo: context.repo.repo,
               body: `## 🎯 Technical Debt Control System\n\n${report}`
             });
+
+      - name: Commit Updated Baseline
+        if: github.event_name == 'push' && steps.ratchet.outcome == 'success'
+        run: |
+          # Update baseline with current metrics after successful check
+          npm run tdcs:gate -- --update-baseline
+          
+          # Check if baseline changed
+          if git diff --quiet baseline.json 2>/dev/null; then
+            echo "📊 Baseline unchanged"
+          else
+            echo "📊 Committing updated baseline to prevent Baseline Drift"
+            git config --local user.email "github-actions[bot]@users.noreply.github.com"
+            git config --local user.name "github-actions[bot]"
+            git add baseline.json
+            git commit -m "chore(tdcs): update baseline metrics [skip ci]"
+            git push
+          fi
 
       - name: Fail if Ratchet Failed
         if: steps.ratchet.outcome == 'failure'

@@ -1,0 +1,833 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "name": "tdcs-mcp-orchestrator",
+  "version": "1.0.0",
+  "description": "Multi-Agent Orchestration Configuration for Technical Debt Control System",
+  
+  "orchestrator": {
+    "name": "TDCS Orchestrator",
+    "description": "Coordinates specialized workers for comprehensive codebase analysis",
+    "mode": "parallel",
+    "aggregation_strategy": "merge_to_single_registry",
+    "conflict_resolution": "highest_severity_wins"
+  },
+  
+  "workers": {
+    "backend": {
+      "id": "backend-worker",
+      "name": "Backend Worker",
+      "specialization": "Python/FastAPI N+1 detection, ORM patterns, API design",
+      "enabled": true,
+      "priority": 1,
+      
+      "focus": {
+        "languages": ["python"],
+        "frameworks": ["fastapi", "sqlalchemy", "pydantic", "alembic"],
+        "patterns": [
+          "backend/app/**/*.py",
+          "backend/src/**/*.py",
+          "**/api/**/*.py",
+          "**/services/**/*.py",
+          "**/repositories/**/*.py"
+        ],
+        "exclude": [
+          "**/migrations/**",
+          "**/__pycache__/**",
+          "**/tests/**",
+          "**/*_test.py"
+        ]
+      },
+      
+      "detection_rules": {
+        "n_plus_one": {
+          "enabled": true,
+          "severity": "HIGH",
+          "db_keywords": ["query", "execute", "fetch", "get", "filter", "first", "all"],
+          "loop_contexts": ["for", "while", "async for"]
+        },
+        "god_functions": {
+          "enabled": true,
+          "max_lines": 100,
+          "severity": "HIGH"
+        },
+        "complexity": {
+          "enabled": true,
+          "cognitive_max": 15,
+          "cyclomatic_max": 10
+        },
+        "missing_type_hints": {
+          "enabled": true,
+          "severity": "MEDIUM"
+        },
+        "hardcoded_secrets": {
+          "enabled": true,
+          "severity": "CRITICAL",
+          "patterns": ["password", "secret", "api_key", "token"]
+        }
+      },
+      
+      "context_prompts": [
+        "Analyze SQLAlchemy relationship patterns for N+1 risks",
+        "Check FastAPI dependency injection patterns",
+        "Identify missing Pydantic validation schemas",
+        "Flag synchronous database calls in async endpoints"
+      ]
+    },
+    
+    "frontend": {
+      "id": "frontend-worker",
+      "name": "Frontend Worker",
+      "specialization": "React/TypeScript 500-line rule, component complexity, hooks best practices",
+      "enabled": true,
+      "priority": 2,
+      
+      "focus": {
+        "languages": ["typescript", "javascript"],
+        "frameworks": ["react", "redux", "react-query", "zustand"],
+        "patterns": [
+          "frontend/src/**/*.ts",
+          "frontend/src/**/*.tsx",
+          "web/src/**/*.ts",
+          "web/src/**/*.tsx"
+        ],
+        "exclude": [
+          "**/*.test.ts",
+          "**/*.test.tsx",
+          "**/*.spec.ts",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "file_length": {
+          "enabled": true,
+          "critical_threshold": 2000,
+          "high_threshold": 500
+        },
+        "component_complexity": {
+          "enabled": true,
+          "max_jsx_depth": 5,
+          "max_hooks_per_component": 7,
+          "severity": "MEDIUM"
+        },
+        "prop_drilling": {
+          "enabled": true,
+          "max_depth": 3,
+          "severity": "MEDIUM"
+        },
+        "unused_imports": {
+          "enabled": true,
+          "severity": "LOW"
+        },
+        "inline_styles": {
+          "enabled": true,
+          "severity": "LOW"
+        }
+      },
+      
+      "context_prompts": [
+        "Check for proper React.memo usage on expensive components",
+        "Identify missing useMemo/useCallback for expensive computations",
+        "Flag direct DOM manipulation instead of React state",
+        "Detect improper useEffect dependencies"
+      ]
+    },
+    
+    "admin": {
+      "id": "admin-worker",
+      "name": "Admin Dashboard Worker",
+      "specialization": "Admin panel components, data tables, dashboard widgets",
+      "enabled": true,
+      "priority": 3,
+      
+      "focus": {
+        "languages": ["typescript", "javascript"],
+        "frameworks": ["react", "antd", "material-ui"],
+        "patterns": [
+          "admin/src/**/*.ts",
+          "admin/src/**/*.tsx",
+          "admin-panel/**/*.ts"
+        ],
+        "exclude": [
+          "**/*.test.ts",
+          "**/__tests__/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "file_length": {
+          "enabled": true,
+          "critical_threshold": 2000,
+          "high_threshold": 500
+        },
+        "data_table_performance": {
+          "enabled": true,
+          "check_pagination": true,
+          "check_virtualization": true,
+          "severity": "MEDIUM"
+        }
+      }
+    },
+    
+    "mobile": {
+      "id": "mobile-worker",
+      "name": "Mobile Worker",
+      "specialization": "React Native performance, native modules, mobile-specific patterns",
+      "enabled": true,
+      "priority": 4,
+      
+      "focus": {
+        "languages": ["typescript", "javascript"],
+        "frameworks": ["react-native", "expo"],
+        "patterns": [
+          "mobile/src/**/*.ts",
+          "mobile/src/**/*.tsx",
+          "app/src/**/*.ts"
+        ],
+        "exclude": [
+          "**/*.test.ts",
+          "**/__tests__/**",
+          "**/node_modules/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "file_length": {
+          "enabled": true,
+          "critical_threshold": 1500,
+          "high_threshold": 400
+        },
+        "bridge_calls": {
+          "enabled": true,
+          "description": "Detect excessive native bridge calls in loops",
+          "severity": "HIGH"
+        },
+        "large_lists": {
+          "enabled": true,
+          "description": "Detect FlatList/ScrollView without virtualization",
+          "severity": "MEDIUM"
+        }
+      }
+    },
+    
+    "architecture": {
+      "id": "architecture-worker",
+      "name": "Architecture Worker",
+      "specialization": "Cross-stack analysis, Mermaid diagrams, dependency visualization",
+      "enabled": true,
+      "priority": 5,
+      
+      "focus": {
+        "languages": ["typescript", "python", "javascript"],
+        "frameworks": [],
+        "patterns": [
+          "**/*.ts",
+          "**/*.py",
+          "**/package.json",
+          "**/pyproject.toml",
+          "**/requirements.txt"
+        ],
+        "exclude": [
+          "**/node_modules/**",
+          "**/dist/**",
+          "**/build/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "circular_dependencies": {
+          "enabled": true,
+          "severity": "HIGH"
+        },
+        "layering_violations": {
+          "enabled": true,
+          "description": "Detect when lower layers import from higher layers",
+          "layers": ["domain", "application", "infrastructure", "presentation"],
+          "severity": "MEDIUM"
+        },
+        "missing_abstractions": {
+          "enabled": true,
+          "description": "Detect direct infrastructure access from domain layer",
+          "severity": "MEDIUM"
+        }
+      },
+      
+      "diagram_generation": {
+        "enabled": true,
+        "types": ["sequence", "class", "component", "flowchart"],
+        "output_format": "mermaid",
+        "include_in_reports": true
+      },
+      
+      "context_prompts": [
+        "Generate sequence diagram for detected N+1 query flow",
+        "Visualize component dependency tree for large files",
+        "Create before/after diagrams for proposed refactoring"
+      ]
+    },
+    
+    "security": {
+      "id": "security-worker",
+      "name": "Security & Compliance Agent",
+      "specialization": "Vulnerability detection, secret scanning, injection risks, XSS prevention",
+      "enabled": true,
+      "priority": 0,
+      
+      "focus": {
+        "languages": ["python", "typescript", "javascript"],
+        "frameworks": ["fastapi", "react", "express", "nextjs"],
+        "patterns": [
+          "**/*.py",
+          "**/*.ts",
+          "**/*.tsx",
+          "**/*.js",
+          "**/*.jsx",
+          "**/*.env*",
+          "**/config/**"
+        ],
+        "exclude": [
+          "**/tests/**",
+          "**/node_modules/**",
+          "**/dist/**",
+          "**/__pycache__/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "hardcoded_secrets": {
+          "enabled": true,
+          "severity": "CRITICAL",
+          "patterns": [
+            "password\\s*=\\s*['\"][^'\"]+['\"]",
+            "api[_-]?key\\s*=\\s*['\"][^'\"]+['\"]",
+            "secret\\s*=\\s*['\"][^'\"]+['\"]",
+            "token\\s*=\\s*['\"][^'\"]+['\"]",
+            "private[_-]?key\\s*=",
+            "aws[_-]?(access|secret)",
+            "Bearer\\s+[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_]+\\.[A-Za-z0-9\\-_]+"
+          ]
+        },
+        "sql_injection": {
+          "enabled": true,
+          "severity": "CRITICAL",
+          "patterns": [
+            "f['\"].*SELECT.*\\{",
+            "f['\"].*INSERT.*\\{",
+            "f['\"].*UPDATE.*\\{",
+            "f['\"].*DELETE.*\\{",
+            "\\.format\\(.*\\).*SELECT",
+            "\\+.*SELECT.*\\+",
+            "`SELECT.*\\$\\{",
+            "`INSERT.*\\$\\{",
+            "`UPDATE.*\\$\\{",
+            "`DELETE.*\\$\\{"
+          ]
+        },
+        "dangerous_eval": {
+          "enabled": true,
+          "severity": "HIGH",
+          "keywords": ["eval(", "exec(", "Function(", "setTimeout(string", "setInterval(string"]
+        },
+        "xss_risk": {
+          "enabled": true,
+          "severity": "HIGH",
+          "patterns": [
+            "dangerouslySetInnerHTML",
+            "innerHTML\\s*=",
+            "outerHTML\\s*=",
+            "document\\.write\\(",
+            "v-html\\s*="
+          ]
+        },
+        "insecure_random": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "patterns": ["Math\\.random\\(", "random\\.random\\("]
+        },
+        "weak_crypto": {
+          "enabled": true,
+          "severity": "HIGH",
+          "patterns": ["md5\\(", "sha1\\(", "DES", "RC4"]
+        }
+      },
+      
+      "context_prompts": [
+        "Replace string-concatenated SQL with parameterized queries",
+        "Move hardcoded secrets to environment variables",
+        "Use DOMPurify or similar for HTML sanitization",
+        "Replace Math.random with crypto.getRandomValues for security"
+      ]
+    },
+    
+    "performance": {
+      "id": "performance-worker",
+      "name": "Performance & Resource Agent",
+      "specialization": "Memory leaks, inefficient patterns, caching issues, latency hotspots",
+      "enabled": true,
+      "priority": 2,
+      
+      "focus": {
+        "languages": ["python", "typescript", "javascript"],
+        "frameworks": ["fastapi", "react", "express"],
+        "patterns": [
+          "**/*.py",
+          "**/*.ts",
+          "**/*.tsx",
+          "**/*.js"
+        ],
+        "exclude": [
+          "**/tests/**",
+          "**/node_modules/**",
+          "**/__pycache__/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "memory_leak": {
+          "enabled": true,
+          "severity": "HIGH",
+          "patterns": [
+            "addEventListener.*(?!removeEventListener)",
+            "setInterval.*(?!clearInterval)",
+            "new\\s+Map\\(\\).*(?!clear|delete)",
+            "\\[\\]\\.push.*(?!splice|pop|length\\s*=)"
+          ]
+        },
+        "unbounded_query": {
+          "enabled": true,
+          "severity": "HIGH",
+          "patterns": [
+            "\\.find\\(\\{\\}\\)",
+            "\\.find_all\\(\\)",
+            "SELECT\\s+\\*\\s+FROM(?!.*LIMIT)",
+            "\\.all\\(\\)(?!.*limit)",
+            "\\.fetchall\\(\\)"
+          ]
+        },
+        "inefficient_loop": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "patterns": [
+            "for.*\\.length",
+            "for.*in\\s+range\\(len\\(",
+            "\\.filter\\(.*\\)\\.map\\(",
+            "\\.map\\(.*\\)\\.filter\\("
+          ]
+        },
+        "missing_cache_invalidation": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "patterns": [
+            "@cache(?!.*ttl)",
+            "@lru_cache(?!.*maxsize)",
+            "useMemo\\(.*\\[\\]\\)"
+          ]
+        },
+        "sync_in_async": {
+          "enabled": true,
+          "severity": "HIGH",
+          "patterns": [
+            "async def.*\\n.*time\\.sleep\\(",
+            "async function.*\\n.*fs\\.readFileSync",
+            "await.*\\n.*\\.readFileSync"
+          ]
+        }
+      },
+      
+      "context_prompts": [
+        "Add LIMIT clause to unbounded database queries",
+        "Replace synchronous I/O with async alternatives in async functions",
+        "Implement proper cleanup in useEffect return functions",
+        "Add maxsize/ttl to cache decorators"
+      ]
+    },
+    
+    "dependency": {
+      "id": "dependency-worker",
+      "name": "Dependency & Coupling Agent",
+      "specialization": "Third-party risk, tight coupling, circular dependencies, outdated packages",
+      "enabled": true,
+      "priority": 3,
+      
+      "focus": {
+        "languages": ["python", "typescript", "javascript"],
+        "frameworks": [],
+        "patterns": [
+          "**/package.json",
+          "**/package-lock.json",
+          "**/requirements.txt",
+          "**/pyproject.toml",
+          "**/Pipfile",
+          "**/poetry.lock",
+          "**/*.py",
+          "**/*.ts",
+          "**/*.tsx"
+        ],
+        "exclude": [
+          "**/node_modules/**",
+          "**/dist/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "outdated_dependency": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "major_version_behind": "HIGH",
+          "security_advisory": "CRITICAL"
+        },
+        "tight_coupling": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "max_imports_from_single_module": 10,
+          "patterns": [
+            "from\\s+\\S+\\s+import\\s+\\S+,\\s*\\S+,\\s*\\S+,\\s*\\S+,\\s*\\S+",
+            "import\\s*\\{[^}]{100,}\\}"
+          ]
+        },
+        "circular_dependency": {
+          "enabled": true,
+          "severity": "HIGH",
+          "max_chain_length": 3
+        },
+        "deprecated_api": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "patterns": [
+            "@deprecated",
+            "DeprecationWarning",
+            "componentWillMount",
+            "componentWillReceiveProps",
+            "UNSAFE_"
+          ]
+        },
+        "pinned_version_risk": {
+          "enabled": true,
+          "severity": "LOW",
+          "patterns": [
+            "\"[^\"]+\":\\s*\"\\^",
+            "\"[^\"]+\":\\s*\"~",
+            ">=.*<"
+          ]
+        }
+      },
+      
+      "context_prompts": [
+        "Update outdated dependencies with security patches",
+        "Extract shared code to break circular dependencies",
+        "Replace deprecated React lifecycle methods with hooks",
+        "Pin exact versions for production dependencies"
+      ]
+    },
+    
+    "documentation": {
+      "id": "documentation-worker",
+      "name": "Documentation & Knowledge Agent",
+      "specialization": "Missing docs, undocumented complexity, knowledge silos, onboarding gaps",
+      "enabled": true,
+      "priority": 4,
+      
+      "focus": {
+        "languages": ["python", "typescript", "javascript"],
+        "frameworks": [],
+        "patterns": [
+          "**/*.py",
+          "**/*.ts",
+          "**/*.tsx",
+          "**/README.md",
+          "**/docs/**"
+        ],
+        "exclude": [
+          "**/tests/**",
+          "**/node_modules/**",
+          "**/__pycache__/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "missing_jsdoc": {
+          "enabled": true,
+          "severity": "LOW",
+          "require_for": ["exported_functions", "public_methods", "classes"],
+          "min_params_require_doc": 2
+        },
+        "missing_docstring": {
+          "enabled": true,
+          "severity": "LOW",
+          "require_for": ["public_functions", "classes", "modules"],
+          "min_lines_require_doc": 10
+        },
+        "undocumented_complexity": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "complexity_threshold": 10,
+          "description": "Complex functions (>10 cyclomatic) without documentation"
+        },
+        "missing_readme": {
+          "enabled": true,
+          "severity": "LOW",
+          "check_directories": ["src", "packages", "apps", "services"]
+        },
+        "outdated_docs": {
+          "enabled": true,
+          "severity": "LOW",
+          "patterns": [
+            "TODO.*update.*doc",
+            "FIXME.*doc",
+            "@deprecated(?!.*@see)"
+          ]
+        },
+        "magic_numbers": {
+          "enabled": true,
+          "severity": "LOW",
+          "exclude": [0, 1, -1, 2, 100, 1000],
+          "description": "Numeric literals without explanatory constants"
+        }
+      },
+      
+      "context_prompts": [
+        "Add JSDoc with @param and @returns annotations",
+        "Add Google-style docstrings with Args and Returns sections",
+        "Extract magic numbers to named constants with documentation",
+        "Create README.md with setup instructions and API overview"
+      ]
+    },
+    
+    "tester": {
+      "id": "tester-worker",
+      "name": "Test Quality Agent",
+      "specialization": "Test coverage gaps, brittle tests, testability issues, mock quality",
+      "enabled": true,
+      "priority": 3,
+      
+      "focus": {
+        "languages": ["python", "typescript", "javascript"],
+        "frameworks": ["pytest", "jest", "vitest", "mocha"],
+        "patterns": [
+          "**/*.py",
+          "**/*.ts",
+          "**/*.tsx",
+          "**/tests/**",
+          "**/__tests__/**",
+          "**/*.test.ts",
+          "**/*.spec.ts"
+        ],
+        "exclude": [
+          "**/node_modules/**",
+          "**/dist/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "low_coverage": {
+          "enabled": true,
+          "critical_threshold": 30,
+          "high_threshold": 50,
+          "medium_threshold": 70
+        },
+        "missing_test_file": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "for_exports": true,
+          "for_api_routes": true
+        },
+        "brittle_test": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "patterns": [
+            "sleep\\(",
+            "setTimeout.*expect",
+            "toMatchSnapshot(?!.*\\(\\))",
+            "Date\\.now\\(\\)",
+            "Math\\.random\\(\\)"
+          ]
+        },
+        "hard_dependency": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "patterns": [
+            "new\\s+HttpClient\\(",
+            "new\\s+DatabaseConnection\\(",
+            "axios\\.get\\(",
+            "fetch\\("
+          ]
+        },
+        "global_state_dependency": {
+          "enabled": true,
+          "severity": "HIGH",
+          "patterns": [
+            "global\\s+",
+            "window\\.",
+            "process\\.env(?!\\[)"
+          ]
+        },
+        "excessive_mocking": {
+          "enabled": true,
+          "severity": "LOW",
+          "max_mocks_per_test": 5,
+          "patterns": ["jest\\.mock\\(", "patch\\(", "@mock\\.patch"]
+        }
+      },
+      
+      "context_prompts": [
+        "Inject dependencies via constructor instead of hard-coding",
+        "Replace Date.now() with injectable time provider",
+        "Use dependency injection containers for complex graphs",
+        "Extract flaky async waits into retry utilities"
+      ]
+    },
+    
+    "schema": {
+      "id": "schema-worker",
+      "name": "Schema Standardization Agent",
+      "specialization": "Vocabulary debt resolution, cross-stack naming consistency, entity standardization",
+      "enabled": true,
+      "priority": 1,
+      
+      "focus": {
+        "languages": ["python", "typescript", "javascript", "sql"],
+        "frameworks": ["sqlalchemy", "alembic", "pydantic", "prisma", "typeorm"],
+        "patterns": [
+          "**/models/**/*.py",
+          "**/schemas/**/*.py",
+          "**/types/**/*.ts",
+          "**/interfaces/**/*.ts",
+          "**/entities/**/*.ts",
+          "**/migrations/**/*.py",
+          "**/api/**/*.ts",
+          "**/api/**/*.py"
+        ],
+        "exclude": [
+          "**/node_modules/**",
+          "**/__pycache__/**",
+          "**/dist/**"
+        ]
+      },
+      
+      "detection_rules": {
+        "vocabulary_debt": {
+          "enabled": true,
+          "severity": "HIGH",
+          "legacy_terms": {
+            "machinery": "assets",
+            "equipment": "assets",
+            "unit": "assets",
+            "wo": "work_orders",
+            "workorder": "work_orders",
+            "maint": "maintenance_logs",
+            "emp": "users",
+            "employee": "users",
+            "staff": "users",
+            "loc": "locations",
+            "site": "locations"
+          }
+        },
+        "missing_pluralization": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "apply_to": ["__tablename__", "CREATE TABLE"]
+        },
+        "casing_violation": {
+          "enabled": true,
+          "severity": "LOW",
+          "rules": {
+            "sql": "snake_case",
+            "python_models": "snake_case",
+            "python_classes": "PascalCase",
+            "typescript_types": "PascalCase",
+            "typescript_properties": "camelCase"
+          }
+        },
+        "inconsistent_schema": {
+          "enabled": true,
+          "severity": "HIGH",
+          "cross_layer_check": true,
+          "layers": ["sql", "python_model", "pydantic_schema", "typescript_interface"]
+        },
+        "orphaned_foreign_key": {
+          "enabled": true,
+          "severity": "HIGH",
+          "check_legacy_references": true
+        },
+        "truncated_name": {
+          "enabled": true,
+          "severity": "MEDIUM",
+          "patterns": ["^wo$", "^emp$", "^loc$", "^maint$", "^equip$", "^inv$", "^dept$", "^org$"]
+        }
+      },
+      
+      "campaign_grouping": {
+        "enabled": true,
+        "strategy": "by_entity",
+        "max_items_per_campaign": 50,
+        "generate_vertical_slice_plan": true
+      },
+      
+      "context_prompts": [
+        "Generate Alembic migration for table renames with FK updates",
+        "Update SQLAlchemy model class to match new table name",
+        "Generate Pydantic schema updates with field renames",
+        "Create TypeScript interface updates with camelCase properties",
+        "Update API route prefixes to match new entity names",
+        "Group related vocabulary debt into Entity Campaigns for batch remediation"
+      ],
+      
+      "vertical_slice_phases": {
+        "phase_1_database": {
+          "description": "Alembic migration: rename tables and foreign keys",
+          "order": 1,
+          "blocking": true
+        },
+        "phase_2_backend": {
+          "description": "Python model and schema updates",
+          "order": 2,
+          "blocking": true
+        },
+        "phase_3_frontend": {
+          "description": "TypeScript types and React state updates",
+          "order": 3,
+          "blocking": false
+        }
+      }
+    }
+  },
+  
+  "aggregation": {
+    "output_file": "debt-registry.json",
+    "backup_before_merge": true,
+    "dedup_strategy": "fingerprint_match",
+    
+    "conflict_rules": {
+      "same_fingerprint_different_severity": "keep_highest",
+      "same_location_different_type": "keep_both",
+      "overlapping_ranges": "merge_to_largest"
+    }
+  },
+  
+  "reporting": {
+    "combined_report": true,
+    "per_worker_reports": false,
+    "format": ["html", "markdown", "json"],
+    "output_dir": "./reports"
+  },
+  
+  "execution": {
+    "parallel_workers": true,
+    "max_concurrent_workers": 3,
+    "timeout_per_worker_ms": 300000,
+    "retry_on_failure": true,
+    "max_retries": 2
+  },
+  
+  "notifications": {
+    "on_complete": {
+      "enabled": false,
+      "webhook_url": "${TDCS_WEBHOOK_URL}"
+    },
+    "on_critical_found": {
+      "enabled": false,
+      "webhook_url": "${TDCS_CRITICAL_WEBHOOK_URL}"
+    }
+  }
+}

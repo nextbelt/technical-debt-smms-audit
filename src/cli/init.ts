@@ -7,7 +7,7 @@
 import { program } from 'commander';
 import { writeFileSync, existsSync } from 'fs';
 import inquirer from 'inquirer';
-import { TDCSConfig } from '@types/index';
+import { TDCSConfig } from '../types';
 import { Logger } from '../utils/logger';
 
 const logger = new Logger('CLI-Init');
